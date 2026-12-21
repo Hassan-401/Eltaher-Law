@@ -30,6 +30,12 @@ export default {
     const url = new URL(request.url);
     let pathname = decodeURIComponent(url.pathname);
 
+    /* توحيد النطاق: www تُحوَّل إلى النطاق الأساسي حتى لا يرى جوجل محتوى مكررًا */
+    if (url.hostname.startsWith('www.')) {
+      const apex = url.hostname.slice(4);
+      return Response.redirect(`${url.protocol}//${apex}${url.pathname}${url.search}`, 301);
+    }
+
     /* شطب الشرطة الأخيرة */
     if (pathname.length > 1 && pathname.endsWith('/')) {
       return Response.redirect(url.origin + pathname.replace(/\/+$/, '') + url.search, 301);

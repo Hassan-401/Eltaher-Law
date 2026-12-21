@@ -3,6 +3,12 @@ main = "src/index.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
 
+# الدومين الرسمي — Cloudflare ينشئ سجلات DNS والشهادة تلقائيًا
+routes = [
+  { pattern = "eltaher-law.com", custom_domain = true },
+  { pattern = "www.eltaher-law.com", custom_domain = true }
+]
+
 # الأصول الثابتة (CSS / JS / الصور) تُقدَّم مباشرة من حافة الشبكة
 [assets]
 directory = "./public"
