@@ -17,3 +17,8 @@ Desktop.ini
 npm-debug.log*
 .cache/
 tmp/
+
+# Cloudflare Workers
+worker/.wrangler/
+worker/node_modules/
+worker/seed.sql

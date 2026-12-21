@@ -1,0 +1,19 @@
+name = "eltaher-law"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# الأصول الثابتة (CSS / JS / الصور) تُقدَّم مباشرة من حافة الشبكة
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "none"
+
+# قاعدة بيانات المحتوى
+[[d1_databases]]
+binding = "DB"
+database_name = "eltaher-law"
+database_id = "7ad8d002-457e-4f2f-a73e-77db3e87a5b6"
+
+[observability]
+enabled = true
