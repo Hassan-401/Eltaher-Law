@@ -142,35 +142,9 @@ h1,h2,h3{font-family:'Cairo',sans-serif;margin:0;line-height:1.4}
 .tile h3{font-size:1.02rem;margin-bottom:.25rem}
 .tile p{margin:0;color:var(--mut);font-size:.86rem;line-height:1.7}
 
-/* رفع الصور */
-.f input[type=file]{padding:.55rem;background:#fafafa;cursor:pointer}
-.cover-prev{margin-bottom:1rem}
-.cover-prev img{max-width:100%;width:320px;border:1px solid var(--line);border-radius:8px;display:block}
-.cover-del{display:inline-flex;align-items:center;gap:.45rem;margin-top:.6rem;
-  font-size:.88rem;color:#b91c1c;cursor:pointer}
-.cover-del input{width:auto;margin:0}
-
-/* مكتبة الصور */
-.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:1rem}
-.mgrid--sm{grid-template-columns:repeat(auto-fill,minmax(170px,1fr));max-height:430px;overflow-y:auto;
-  padding:.6rem;border:1px dashed #d1d5db;border-radius:8px;background:#fafafa}
-.mcard{background:#fff;border:1px solid var(--line);border-radius:9px;overflow:hidden;display:flex;flex-direction:column}
-.mcard img{width:100%;aspect-ratio:16/10;object-fit:cover;display:block;background:#f3f4f6}
-.mcard__b{padding:.6rem;display:flex;flex-direction:column;gap:.4rem;flex:1}
-.mcard__b b{font-size:.84rem;word-break:break-all}
-.mcard__b small{font-size:.76rem;color:var(--mut);word-break:break-all}
-.mcard__acts{display:flex;gap:.35rem;margin-top:auto}
-.mcard__acts .btn{flex:1;padding:.4rem .5rem;font-size:.8rem}
-.mcard form{margin-top:auto}
-.mcard form .btn{width:100%;padding:.4rem;font-size:.8rem}
-.mused{font-size:.75rem;color:#92400e;background:#fef3c7;padding:.2rem .5rem;border-radius:5px}
-.munused{font-size:.75rem;color:var(--mut)}
-
-.upstatus{margin-top:.5rem;font-size:.86rem;min-height:1.2em}
-.upstatus--ok{color:var(--ok)}
-.upstatus--err{color:var(--err)}
-.upstatus--warn{color:#92400e}
-.upstatus--busy{color:var(--mut)}
+/* صورة الغلاف */
+.coverbox__img{max-width:100%;width:340px;border:1px solid var(--line);
+  border-radius:8px;display:block;margin-bottom:.7rem}
 
 .tool{padding:.45rem .85rem;border:1px solid #d1d5db;background:#fff;border-radius:7px;cursor:pointer;
   font-family:'Cairo',sans-serif;font-weight:600;font-size:.83rem;color:#374151}
@@ -254,11 +228,34 @@ h1,h2,h3{font-family:'Cairo',sans-serif;margin:0;line-height:1.4}
 .pick__grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.8rem;
   padding:1.2rem;overflow-y:auto}
 .pick__none{grid-column:1/-1;text-align:center;color:var(--mut);padding:2rem 0}
-.pick__item{border:1px solid var(--line);border-radius:9px;background:#fff;cursor:pointer;
+.pick__item{position:relative;border:1px solid var(--line);border-radius:9px;background:#fff;cursor:pointer;
   padding:0;overflow:hidden;display:flex;flex-direction:column;text-align:center}
 .pick__item:hover{border-color:var(--g);box-shadow:0 0 0 3px rgba(184,134,11,.15)}
 .pick__item img{width:100%;aspect-ratio:16/10;object-fit:cover;display:block;background:#f3f4f6}
-.pick__item span{padding:.4rem;font-size:.74rem;color:var(--mut);word-break:break-all}
+.pick__item > span:not(.pick__tick){padding:.4rem;font-size:.74rem;color:var(--mut);word-break:break-all}
+.pick__item.is-sel{border-color:var(--ok);box-shadow:0 0 0 3px rgba(21,128,61,.2)}
+
+/* زر حذف الصورة داخل النافذة */
+.pick__del{position:absolute;top:.4rem;inset-inline-start:.4rem;width:28px;height:28px;
+  border:0;border-radius:7px;background:rgba(255,255,255,.92);cursor:pointer;font-size:13px;
+  line-height:1;padding:0;opacity:0;transition:.15s}
+.pick__item:hover .pick__del{opacity:1}
+.pick__del:hover{background:#fee2e2}
+
+/* علامة التحديد */
+.pick__tick{position:absolute;top:.4rem;inset-inline-end:.4rem;width:26px;height:26px;
+  border-radius:50%;background:var(--ok);color:#fff;display:none;align-items:center;
+  justify-content:center;font-size:14px;font-weight:700}
+.pick__item.is-sel .pick__tick{display:flex}
+
+.pick__foot{display:flex;align-items:center;gap:.9rem;flex-wrap:wrap;
+  padding:.9rem 1.2rem;border-top:1px solid var(--line);background:#f9fafb}
+.pick__foot .btn:disabled{opacity:.45;cursor:not-allowed}
+.pick__hint{font-size:.8rem;color:var(--mut)}
+
+@media(max-width:600px){
+  .pick__del{opacity:1}
+}
 
 /* الدخول */
 .auth{max-width:420px;margin:7vh auto;padding:0 1.2rem}
@@ -283,7 +280,6 @@ const NAV = [
   ['/admin/services', '⚖️', 'مجالات العمل'],
   ['/admin/groups', '🗂️', 'المجموعات'],
   ['/admin/articles', '📰', 'المقالات'],
-  ['/admin/media', '🖼️', 'مكتبة الصور'],
   ['/admin/seo', '🔎', 'عناوين SEO'],
   ['/admin/tracking', '📊', 'التتبع والإعلانات'],
   ['/admin/password', '🔑', 'كلمة المرور']

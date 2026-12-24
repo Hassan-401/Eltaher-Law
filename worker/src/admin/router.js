@@ -733,9 +733,22 @@ export async function handleAdmin(request, env, url, data) {
 
     const cats = [...new Set(data.articles.map((x) => x.category).filter(Boolean))];
 
-    /* مكتبة الصور المتاحة للاختيار داخل المحرر */
-    const lib = await env.DB.prepare('SELECT key, filename FROM media ORDER BY created_at DESC LIMIT 120').all();
-    const mediaJson = JSON.stringify(lib.results).replace(/</g, '\\u003c');
+    /* الصور المتاحة + أين تُستخدم كل صورة (للتحذير قبل الحذف) */
+    const [libRes, allArts] = await env.DB.batch([
+      env.DB.prepare('SELECT key, filename FROM media ORDER BY created_at DESC LIMIT 200'),
+      env.DB.prepare('SELECT slug, title, body, cover FROM articles')
+    ]);
+    const mediaList = libRes.results.map((m) => {
+      const url = '/media/' + m.key;
+      return {
+        key: m.key,
+        filename: m.filename,
+        used: allArts.results
+          .filter((x) => x.cover === url || String(x.body).includes(url))
+          .map((x) => x.title)
+      };
+    });
+    const mediaJson = JSON.stringify(mediaList).replace(/</g, '\\u003c');
 
     return page(
       isNew ? 'مقال جديد' : 'تعديل مقال',
@@ -759,21 +772,11 @@ export async function handleAdmin(request, env, url, data) {
         </div>
 
         <div class="card">
-          <h2>صورة المقال</h2>
-          <p class="sub">تظهر في بطاقة المقال وأعلى صفحته، وعند مشاركة الرابط على واتساب وفيسبوك</p>
-          ${
-            a.cover
-              ? `<div class="cover-prev">
-                   <img src="${esc(a.cover)}" alt="">
-                   <label class="cover-del"><input type="checkbox" name="cover_remove" value="1"> حذف الصورة الحالية</label>
-                 </div>`
-              : '<p class="sub">لا توجد صورة حاليًا.</p>'
-          }
-          <div class="f">
-            <label for="f_cover_file">${a.cover ? 'استبدال الصورة' : 'رفع صورة'}
-              <span class="hint">JPG أو PNG أو WebP — الحد الأقصى 5 ميجابايت. المقاس المفضّل 1200×630.</span></label>
-            <input id="f_cover_file" type="file" name="cover_file" accept="image/jpeg,image/png,image/webp,image/gif">
-          </div>
+          <h2>صورة الغلاف</h2>
+          <p class="sub">تظهر في بطاقة المقال، وعند مشاركة الرابط على واتساب وفيسبوك.
+             المقاس المفضّل 1200×630. (غير صور المقال نفسه — تلك تُضاف بالأسفل)</p>
+          <input type="hidden" name="cover" id="f_cover" value="${esc(a.cover || '')}">
+          <div class="coverbox" id="coverBox"></div>
         </div>
 
         <div class="card">
@@ -824,16 +827,8 @@ export async function handleAdmin(request, env, url, data) {
     const slug = slugify(str(fd, 'slug') || str(fd, 'title'));
     if (!slug) return page('خطأ', errMsg('العنوان مطلوب.'), '/admin/articles');
 
-    /* الصورة: رفع جديدة أو حذف الحالية أو الإبقاء عليها */
-    let cover = str(fd, 'cover_current');
-    if (str(fd, 'cover_remove') === '1') cover = '';
-
-    const file = fd.get('cover_file');
-    if (file && typeof file === 'object' && file.size > 0) {
-      const up = await storeImage(env, file, 'articles');
-      if (up.error) return page('خطأ', errMsg(up.error), '/admin/articles');
-      cover = up.url;
-    }
+    /* الغلاف يُختار من نافذة الصور، فيصل كرابط جاهز */
+    const cover = str(fd, 'cover');
 
     const vals = {
       slug,
@@ -910,54 +905,7 @@ export async function handleAdmin(request, env, url, data) {
         headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }
       });
     }
-    return redirect('/admin/media?ok=' + encodeURIComponent('تم حذف الصورة.'));
-  }
-
-  if (path === '/admin/media') {
-    const [mediaRes, artRes] = await env.DB.batch([
-      env.DB.prepare('SELECT * FROM media ORDER BY created_at DESC'),
-      env.DB.prepare('SELECT slug, title, body, cover FROM articles')
-    ]);
-
-    const usage = (url) => {
-      const used = artRes.results.filter((a) => a.cover === url || String(a.body).includes(url));
-      return used.map((a) => a.title);
-    };
-
-    const cards = mediaRes.results.length
-      ? mediaRes.results
-          .map((m) => {
-            const url = '/media/' + m.key;
-            const used = usage(url);
-            return `<div class="mcard">
-              <img src="${esc(url)}" alt="" loading="lazy">
-              <div class="mcard__b">
-                <b>${esc(m.filename || m.key)}</b>
-                <small>${(m.size / 1024).toFixed(0)} ك.ب</small>
-                ${
-                  used.length
-                    ? `<span class="mused">مستخدمة في: ${used.map((t) => esc(t)).join('، ')}</span>`
-                    : `<span class="munused">غير مستخدمة</span>`
-                }
-                <form method="post" action="/admin/media/delete"
-                      data-confirm="${used.length ? 'هذه الصورة مستخدمة في مقال منشور. حذفها سيجعلها تختفي من المقال. متأكد؟' : 'حذف الصورة نهائيًا؟'}">
-                  <input type="hidden" name="key" value="${esc(m.key)}">
-                  <button class="btn btn--d" type="submit">حذف</button>
-                </form>
-              </div>
-            </div>`;
-          })
-          .join('')
-      : '<p class="sub">لا توجد صور مرفوعة بعد. ارفع الصور من داخل صفحة تعديل أي مقال.</p>';
-
-    return page(
-      'مكتبة الصور',
-      `<h1 class="page-title">مكتبة الصور</h1>
-       <p class="page-sub">كل الصور المرفوعة. الصور تُرفع وتُدرَج من داخل صفحة تعديل المقال —
-         هذه الصفحة للمراجعة والحذف.</p>
-       <div class="mgrid">${cards}</div>`,
-      '/admin/media'
-    );
+    return new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json; charset=utf-8' } });
   }
 
   /* ================= التتبع والإعلانات ================= */

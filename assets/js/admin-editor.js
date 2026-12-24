@@ -235,16 +235,26 @@
   }
 
   function addBlock(type, index) {
+    /* الصور: نافذة اختيار متعدد — يمكن إضافة أكثر من صورة دفعة واحدة */
+    if (type === 'img') {
+      openPicker(null, {
+        multi: true,
+        many: function (urls) {
+          urls.forEach(function (url, k) {
+            blocks.splice(index + k, 0, { type: 'img', text: '', items: [''], src: url, alt: '', caption: '', size: '' });
+          });
+          render();
+        }
+      });
+      return;
+    }
+
     var b = { type: type, text: '', items: [''], src: '', alt: '', caption: '', size: '' };
     blocks.splice(index, 0, b);
     render();
-    if (type === 'img') {
-      openPicker(function (url) { b.src = url; render(); });
-    } else {
-      var cards = host.querySelectorAll('.blk');
-      var t = cards[index] && cards[index].querySelector('textarea');
-      if (t) t.focus();
-    }
+    var cards = host.querySelectorAll('.blk');
+    var t = cards[index] && cards[index].querySelector('textarea');
+    if (t) t.focus();
   }
 
   function render() {
@@ -260,24 +270,35 @@
     sync();
   }
 
-  /* ---------- نافذة اختيار الصورة ---------- */
-  var picker, onPick;
+  /* ---------- نافذة الصور: اختيار (مفرد أو متعدد) + رفع + حذف ---------- */
+  var picker, onPick, multiMode, selected = [];
 
   function buildPicker() {
     picker = el('div', 'pick');
     picker.innerHTML =
       '<div class="pick__box">' +
-      '  <div class="pick__head"><b>اختر صورة</b><button type="button" class="pick__x">✕</button></div>' +
+      '  <div class="pick__head"><b class="pick__title">اختر صورة</b><button type="button" class="pick__x">✕</button></div>' +
       '  <div class="pick__up">' +
-      '    <label class="btn btn--g">رفع صورة جديدة<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden></label>' +
+      '    <label class="btn btn--g">⬆ رفع صور جديدة<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden></label>' +
       '    <span class="pick__status"></span>' +
       '  </div>' +
       '  <div class="pick__grid"></div>' +
+      '  <div class="pick__foot"><button type="button" class="btn btn--p pick__add">إضافة الصور المحددة</button>' +
+      '  <span class="pick__hint">اضغط على الصور لتحديدها — يمكنك اختيار أكثر من واحدة</span></div>' +
       '</div>';
     document.body.appendChild(picker);
 
     picker.querySelector('.pick__x').addEventListener('click', closePicker);
     picker.addEventListener('click', function (e) { if (e.target === picker) closePicker(); });
+
+    picker.querySelector('.pick__add').addEventListener('click', function () {
+      if (!selected.length) return;
+      /* نحتفظ بالدالة قبل الإغلاق لأن closePicker يصفّرها */
+      var cb = onPickMany;
+      var urls = selected.slice();
+      closePicker();
+      if (cb) cb(urls);
+    });
 
     picker.querySelector('input[type=file]').addEventListener('change', function (e) {
       var files = e.target.files;
@@ -285,46 +306,123 @@
       var fd = new FormData();
       for (var i = 0; i < files.length; i++) fd.append('files', files[i]);
       var st = picker.querySelector('.pick__status');
-      st.textContent = 'جارٍ الرفع...';
+      st.textContent = 'جارٍ رفع ' + files.length + ' صورة...';
+
       fetch('/admin/media/upload', { method: 'POST', body: fd, credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
         .then(function (d) {
-          var errs = [];
+          var errs = [], added = 0;
           (d.items || []).forEach(function (it) {
             if (it.error) { errs.push(it.error); return; }
-            media.unshift({ key: it.key, filename: it.name });
+            media.unshift({ key: it.key, filename: it.name, used: [] });
+            added++;
+            /* الصور المرفوعة تُحدَّد تلقائيًا ليضيفها بضغطة واحدة */
+            if (multiMode) selected.push('/media/' + it.key);
           });
           e.target.value = '';
-          st.textContent = errs.length ? errs.join(' | ') : 'تم الرفع ✓';
+          st.textContent = errs.length ? errs.join(' | ') : 'تم رفع ' + added + ' صورة ✓';
           fillGrid();
         })
         .catch(function () { st.textContent = 'تعذّر الرفع.'; });
     });
   }
 
+  var onPickMany;
+
+  function removeImageEverywhere(url) {
+    var n = 0;
+    for (var i = blocks.length - 1; i >= 0; i--) {
+      if (blocks[i].type === 'img' && blocks[i].src === url) { blocks.splice(i, 1); n++; }
+    }
+    var cov = document.getElementById('f_cover');
+    if (cov && cov.value === url) { cov.value = ''; renderCover(); }
+    return n;
+  }
+
+  function deleteImage(m) {
+    var url = '/media/' + m.key;
+    var usedHere = blocks.filter(function (b) { return b.type === 'img' && b.src === url; }).length;
+    var elsewhere = (m.used || []).length;
+
+    var msg = 'حذف الصورة نهائيًا؟';
+    if (elsewhere) msg = 'هذه الصورة مستخدمة في: ' + m.used.join('، ') + '.\nحذفها سيُزيلها من هناك أيضًا. متأكد؟';
+    else if (usedHere) msg = 'هذه الصورة مستخدمة في هذا المقال وسيتم إزالتها منه. متأكد؟';
+    if (!confirm(msg)) return;
+
+    var fd = new FormData();
+    fd.append('key', m.key);
+    fd.append('json', '1');
+
+    fetch('/admin/media/delete', { method: 'POST', body: fd, credentials: 'same-origin' })
+      .then(function () {
+        media = media.filter(function (x) { return x.key !== m.key; });
+        selected = selected.filter(function (u) { return u !== url; });
+        var removed = removeImageEverywhere(url);
+        fillGrid();
+        render();
+        var st = picker.querySelector('.pick__status');
+        st.textContent = removed
+          ? 'حُذفت الصورة وأُزيلت من المقال — اضغط «حفظ التعديلات».'
+          : 'تم حذف الصورة.';
+      })
+      .catch(function () { picker.querySelector('.pick__status').textContent = 'تعذّر الحذف.'; });
+  }
+
   function fillGrid() {
     var grid = picker.querySelector('.pick__grid');
     grid.innerHTML = '';
     if (!media.length) {
-      grid.appendChild(el('p', 'pick__none', 'لا توجد صور — ارفع صورة من الأعلى.'));
+      grid.appendChild(el('p', 'pick__none', 'لا توجد صور بعد — اضغط «رفع صور جديدة» بالأعلى.'));
       return;
     }
     media.forEach(function (m) {
       var url = '/media/' + m.key;
-      var it = el('button', 'pick__item');
-      it.type = 'button';
-      it.innerHTML = '<img src="' + url + '" alt="" loading="lazy"><span>' + (m.filename || '') + '</span>';
-      it.addEventListener('click', function () {
-        if (onPick) onPick(url);
-        closePicker();
+      var it = el('div', 'pick__item' + (selected.indexOf(url) > -1 ? ' is-sel' : ''));
+      it.innerHTML =
+        '<img src="' + url + '" alt="" loading="lazy">' +
+        '<span>' + (m.filename || '') + '</span>' +
+        '<button type="button" class="pick__del" title="حذف الصورة نهائيًا">🗑</button>' +
+        '<span class="pick__tick">✓</span>';
+
+      it.querySelector('.pick__del').addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        deleteImage(m);
       });
+
+      it.addEventListener('click', function () {
+        if (!multiMode) {
+          if (onPick) onPick(url);
+          closePicker();
+          return;
+        }
+        var i = selected.indexOf(url);
+        if (i > -1) selected.splice(i, 1); else selected.push(url);
+        it.classList.toggle('is-sel');
+        updateAddBtn();
+      });
+
       grid.appendChild(it);
     });
+    updateAddBtn();
   }
 
-  function openPicker(cb) {
+  function updateAddBtn() {
+    if (!picker) return;
+    var btn = picker.querySelector('.pick__add');
+    var foot = picker.querySelector('.pick__foot');
+    foot.hidden = !multiMode;
+    btn.disabled = !selected.length;
+    btn.textContent = selected.length ? 'إضافة ' + selected.length + ' صورة للمقال' : 'اختر صورة أو أكثر';
+  }
+
+  function openPicker(cb, opts) {
+    opts = opts || {};
+    multiMode = !!opts.multi;
     onPick = cb;
+    onPickMany = opts.many || null;
+    selected = [];
     if (!picker) buildPicker();
+    picker.querySelector('.pick__title').textContent = multiMode ? 'أضف صورًا للمقال' : 'اختر صورة';
     fillGrid();
     picker.classList.add('open');
     document.body.style.overflow = 'hidden';
@@ -334,7 +432,41 @@
     if (picker) picker.classList.remove('open');
     document.body.style.overflow = '';
     onPick = null;
+    onPickMany = null;
+    selected = [];
   }
+
+  /* ---------- صورة الغلاف ---------- */
+  var coverBox = document.getElementById('coverBox');
+  var coverInput = document.getElementById('f_cover');
+
+  function renderCover() {
+    if (!coverBox || !coverInput) return;
+    coverBox.innerHTML = '';
+    var v = coverInput.value;
+    if (v) {
+      var im = el('img', 'coverbox__img');
+      im.src = v;
+      coverBox.appendChild(im);
+    } else {
+      coverBox.appendChild(el('div', 'blk__empty', 'لا توجد صورة غلاف'));
+    }
+    var row = el('div', 'blk__row');
+    var pick = el('button', 'btn btn--g', v ? 'تغيير الغلاف' : 'اختر صورة الغلاف');
+    pick.type = 'button';
+    pick.addEventListener('click', function () {
+      openPicker(function (url) { coverInput.value = url; renderCover(); });
+    });
+    row.appendChild(pick);
+    if (v) {
+      var rm = el('button', 'btn btn--o', 'إزالة الغلاف');
+      rm.type = 'button';
+      rm.addEventListener('click', function () { coverInput.value = ''; renderCover(); });
+      row.appendChild(rm);
+    }
+    coverBox.appendChild(row);
+  }
+  renderCover();
 
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && picker && picker.classList.contains('open')) closePicker();
