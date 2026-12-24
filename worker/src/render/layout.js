@@ -163,7 +163,36 @@ export function footer(data) {
 /* ------------------------------------------------------------------ */
 /* قالب الصفحة الكامل                                                  */
 /* ------------------------------------------------------------------ */
-export function layout(data, { title, description, active = '', content, jsonLd = '', canonical = '' }) {
+/* أكواد التتبع — تُكتب كما هي (يكتبها صاحب الموقع من لوحة التحكم) */
+function trackingHead(site) {
+  const out = [];
+
+  if (site.gtm_id) {
+    out.push(`<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${site.gtm_id}');</script>`);
+  }
+
+  /* gtag يغطي GA4 وGoogle Ads معًا */
+  const gtagIds = [site.ga4_id, site.ads_id].filter(Boolean);
+  if (gtagIds.length) {
+    out.push(`<script async src="https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gtagIds[0])}"></script>`);
+    out.push(
+      `<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());` +
+        gtagIds.map((id) => `gtag('config','${id}');`).join('') +
+        `</script>`
+    );
+  }
+
+  if (site.head_code) out.push(site.head_code);
+  return out.join('\n');
+}
+
+function trackingBodyStart(site) {
+  if (!site.gtm_id) return '';
+  return `<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=${encodeURIComponent(site.gtm_id)}"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>`;
+}
+
+export function layout(data, { title, description, active = '', content, jsonLd = '', canonical = '', ogImage = '/assets/img/hero.webp' }) {
   const { site } = data;
   return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -181,7 +210,8 @@ ${canonical ? `<link rel="canonical" href="${esc(canonical)}" />` : ''}
 <meta property="og:site_name" content="${esc(site.fullName)}" />
 <meta property="og:title" content="${esc(title)}" />
 <meta property="og:description" content="${esc(description)}" />
-<meta property="og:image" content="/assets/img/hero.webp" />
+<meta property="og:image" content="${esc(ogImage)}" />
+<meta name="twitter:card" content="summary_large_image" />
 
 <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -189,12 +219,15 @@ ${canonical ? `<link rel="canonical" href="${esc(canonical)}" />` : ''}
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Tajawal:wght@300;400;500;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="/assets/css/style.css" />
 ${jsonLd ? `<script type="application/ld+json">${jsonLd}</script>` : ''}
+${trackingHead(site)}
 </head>
 <body>
+${trackingBodyStart(site)}
 ${header(data, active)}
 ${content}
 ${footer(data)}
 <script src="/assets/js/main.js"></script>
+${site.body_code || ''}
 </body>
 </html>`;
 }

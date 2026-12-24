@@ -85,7 +85,8 @@ export function serviceCard(s, delay) {
 /* بطاقة مقال */
 export function articleCard(a, delay) {
   return `
-<a class="acard reveal"${delay ? ` data-delay="${delay}"` : ''} href="/articles/${esc(a.slug)}" data-cat="${esc(a.category)}">
+<a class="acard${a.cover ? ' acard--img' : ''} reveal"${delay ? ` data-delay="${delay}"` : ''} href="/articles/${esc(a.slug)}" data-cat="${esc(a.category)}">
+  ${a.cover ? `<span class="acard__img"><img src="${esc(a.cover)}" alt="${esc(a.title)}" loading="lazy" /></span>` : ''}
   <span class="acard__cat">${esc(a.category)}</span>
   <h3>${esc(a.title)}</h3>
   <p>${esc(a.excerpt)}</p>

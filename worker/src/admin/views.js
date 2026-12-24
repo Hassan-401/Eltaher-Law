@@ -142,6 +142,14 @@ h1,h2,h3{font-family:'Cairo',sans-serif;margin:0;line-height:1.4}
 .tile h3{font-size:1.02rem;margin-bottom:.25rem}
 .tile p{margin:0;color:var(--mut);font-size:.86rem;line-height:1.7}
 
+/* رفع الصور */
+.f input[type=file]{padding:.55rem;background:#fafafa;cursor:pointer}
+.cover-prev{margin-bottom:1rem}
+.cover-prev img{max-width:100%;width:320px;border:1px solid var(--line);border-radius:8px;display:block}
+.cover-del{display:inline-flex;align-items:center;gap:.45rem;margin-top:.6rem;
+  font-size:.88rem;color:#b91c1c;cursor:pointer}
+.cover-del input{width:auto;margin:0}
+
 /* الدخول */
 .auth{max-width:420px;margin:7vh auto;padding:0 1.2rem}
 .auth .card{padding:2rem}
@@ -165,6 +173,8 @@ const NAV = [
   ['/admin/services', '⚖️', 'مجالات العمل'],
   ['/admin/groups', '🗂️', 'المجموعات'],
   ['/admin/articles', '📰', 'المقالات'],
+  ['/admin/seo', '🔎', 'عناوين SEO'],
+  ['/admin/tracking', '📊', 'التتبع والإعلانات'],
   ['/admin/password', '🔑', 'كلمة المرور']
 ];
 

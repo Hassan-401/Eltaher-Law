@@ -326,6 +326,71 @@
     });
   }
 
+  /* ==========================================================
+     تتبّع التحويلات — إشارات لجوجل عند كل تواصل فعلي
+     تعمل مع Google Tag Manager و Google Analytics و Google Ads.
+     بدونها لا يمكن معرفة مصدر العميل الذي اتصل أو راسل.
+     ========================================================== */
+  window.dataLayer = window.dataLayer || [];
+
+  function track(eventName, params) {
+    var payload = Object.assign({ event: eventName }, params || {});
+    try { window.dataLayer.push(payload); } catch (e) {}
+    if (typeof window.gtag === 'function') {
+      try { window.gtag('event', eventName, params || {}); } catch (e) {}
+    }
+  }
+
+  /* أين ضُغط الزر — يساعد على معرفة أي قسم يجلب العملاء */
+  function whereFrom(el) {
+    if (el.closest('.callbar')) return 'شريط الموبايل السفلي';
+    if (el.closest('.nav')) return 'الهيدر';
+    if (el.closest('.hero')) return 'أعلى الصفحة';
+    if (el.closest('.sticky-card')) return 'البطاقة الجانبية';
+    if (el.closest('.cta')) return 'شريط الدعوة';
+    if (el.closest('.footer')) return 'الفوتر';
+    if (el.closest('.fab')) return 'الزر العائم';
+    if (el.closest('.quick')) return 'شريط التواصل';
+    if (el.closest('.contact__info')) return 'صفحة التواصل';
+    return 'أخرى';
+  }
+
+  document.addEventListener('click', function (e) {
+    var link = e.target.closest('a');
+    if (!link) return;
+    var href = link.getAttribute('href') || '';
+
+    if (href.indexOf('tel:') === 0) {
+      track('call_click', {
+        method: 'phone',
+        phone_number: href.replace('tel:', ''),
+        location: whereFrom(link),
+        page_path: location.pathname
+      });
+    } else if (href.indexOf('wa.me') > -1 || href.indexOf('whatsapp') > -1) {
+      track('whatsapp_click', {
+        method: 'whatsapp',
+        location: whereFrom(link),
+        page_path: location.pathname
+      });
+    } else if (href.indexOf('mailto:') === 0) {
+      track('email_click', { method: 'email', location: whereFrom(link), page_path: location.pathname });
+    }
+  });
+
+  /* إرسال نموذج التواصل */
+  if (form) {
+    form.addEventListener('submit', function () {
+      if (form.name.value.trim() && form.phone.value.trim() && form.message.value.trim()) {
+        track('generate_lead', {
+          method: 'form_whatsapp',
+          case_type: form.type.value,
+          page_path: location.pathname
+        });
+      }
+    });
+  }
+
   /* ---------- سنة الفوتر ---------- */
   var year = $('#year');
   if (year) year.textContent = new Date().getFullYear();

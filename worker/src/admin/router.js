@@ -51,6 +51,40 @@ async function setSetting(env, key, value) {
   ).bind(key, String(value ?? '')).run();
 }
 
+/* ---------- رفع الصور إلى R2 ---------- */
+const ALLOWED_IMAGES = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif'
+};
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+async function storeImage(env, file, folder) {
+  if (!env.MEDIA) return { error: 'مخزن الصور غير مفعّل.' };
+
+  const ext = ALLOWED_IMAGES[file.type];
+  if (!ext) return { error: 'نوع الصورة غير مدعوم. استخدم JPG أو PNG أو WebP أو GIF.' };
+  if (file.size > MAX_IMAGE_BYTES) {
+    return { error: `حجم الصورة ${(file.size / 1048576).toFixed(1)} ميجابايت — الحد الأقصى 5 ميجابايت.` };
+  }
+
+  const rand = crypto.randomUUID().slice(0, 8);
+  const key = `${folder}/${Date.now()}-${rand}.${ext}`;
+
+  await env.MEDIA.put(key, file.stream(), {
+    httpMetadata: { contentType: file.type, cacheControl: 'public, max-age=31536000, immutable' }
+  });
+
+  await env.DB.prepare(
+    'INSERT OR REPLACE INTO media (key, filename, mime, size, created_at) VALUES (?,?,?,?,?)'
+  )
+    .bind(key, String(file.name || '').slice(0, 200), file.type, file.size, new Date().toISOString())
+    .run();
+
+  return { url: '/media/' + key };
+}
+
 const slugify = (s) =>
   String(s).trim().toLowerCase().replace(/[^a-z0-9\u0600-\u06FF-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
 
@@ -150,8 +184,11 @@ export async function handleAdmin(request, env, url, data) {
       const fd = await request.formData();
       const keys = ['fullName','shortName','tagline','phone1','phone2','whatsapp','email',
         'address','addressStreet','addressCity','addressRegion','mapUrl','mapEmbed',
-        'hours','hoursShort','opensHour','closesHour','experience','metaDescription'];
+        'hours','hoursShort','opensHour','closesHour','experience','metaDescription',
+        'branch2_name','branch2_address','branch2_phone','branch2_hours',
+        'branch2_map_url','branch2_map_embed'];
       for (const k of keys) await setSetting(env, k, str(fd, k));
+      await setSetting(env, 'branch2_enabled', str(fd, 'branch2_enabled') === '1' ? '1' : '0');
       await bumpRev(env);
       return redirect('/admin/settings?ok=' + encodeURIComponent('تم حفظ بيانات المكتب.'));
     }
@@ -203,6 +240,20 @@ export async function handleAdmin(request, env, url, data) {
             ${field('closesHour', 'ساعة الإغلاق (24)', s.closesHour, { type: 'number', dir: 'ltr' })}
           </div>
           ${field('experience', 'سنوات الخبرة', s.experience, { type: 'number', dir: 'ltr' })}
+        </div>
+
+        <div class="card">
+          <h2>الفرع الثاني</h2>
+          <p class="sub">اختياري — لو فعّلته هيظهر في صفحة «تواصل معنا» بعنوانه وخريطته بجانب المقر الرئيسي</p>
+          ${select('branch2_enabled', 'إظهار الفرع الثاني', s.branch2_enabled || '0', [['0', 'مخفي'], ['1', 'ظاهر على الموقع']])}
+          ${field('branch2_name', 'اسم الفرع', s.branch2_name || '', { ph: 'مثال: فرع مدينة نصر' })}
+          ${field('branch2_address', 'العنوان الكامل', s.branch2_address || '')}
+          <div class="row">
+            ${field('branch2_phone', 'هاتف الفرع', s.branch2_phone || '', { dir: 'ltr' })}
+            ${field('branch2_hours', 'مواعيد الفرع', s.branch2_hours || '')}
+          </div>
+          ${field('branch2_map_url', 'رابط الفرع على خرائط جوجل', s.branch2_map_url || '', { dir: 'ltr' })}
+          ${area('branch2_map_embed', 'رابط الخريطة المدمجة للفرع', s.branch2_map_embed || '', { rows: 3, hint: 'من خرائط جوجل: مشاركة ← تضمين خريطة ← انسخ الرابط الموجود داخل src' })}
         </div>
 
         <div class="card">
@@ -481,7 +532,7 @@ export async function handleAdmin(request, env, url, data) {
     let s = {
       slug: '', group_key: data.groups[0]?.key || '', icon: 'scales', title: '', nav_title: '',
       short: '', tagline: '', intro: [], offer: [], when_list: [], docs: [], faq: [], related: [],
-      sort: 999, published: 1
+      sort: 999, published: 1, seo_title: '', seo_description: ''
     };
     if (!isNew) {
       const slug = url.searchParams.get('slug') || '';
@@ -554,6 +605,13 @@ export async function handleAdmin(request, env, url, data) {
           ${relSelect(2)}
         </div>
 
+        <div class="card">
+          <h2>SEO — الظهور في جوجل</h2>
+          <p class="sub">اتركهما فارغين لاستخدام العنوان والوصف التلقائيين</p>
+          ${field('seo_title', 'عنوان الصفحة في جوجل', s.seo_title || '', { hint: 'الأفضل ألا يزيد عن 60 حرفًا' })}
+          ${area('seo_description', 'الوصف في نتائج البحث', s.seo_description || '', { rows: 3, hint: 'الأفضل ألا يزيد عن 160 حرفًا' })}
+        </div>
+
         ${saveBar(`<a class="btn btn--o" href="/admin/services">رجوع بدون حفظ</a>`)}
        </form>`,
       '/admin/services'
@@ -582,22 +640,25 @@ export async function handleAdmin(request, env, url, data) {
       faq: JSON.stringify(getPairs(fd, 'faq', 'q', 'a')),
       related: JSON.stringify(related),
       sort: Number(str(fd, 'sort')) || 0,
-      published: str(fd, 'published') === '1' ? 1 : 0
+      published: str(fd, 'published') === '1' ? 1 : 0,
+      seo_title: str(fd, 'seo_title'),
+      seo_description: str(fd, 'seo_description')
     };
 
     try {
       if (originalSlug) {
         await env.DB.prepare(
           `UPDATE services SET slug=?, group_key=?, icon=?, title=?, nav_title=?, short=?, tagline=?,
-             intro=?, offer=?, when_list=?, docs=?, faq=?, related=?, sort=?, published=?
+             intro=?, offer=?, when_list=?, docs=?, faq=?, related=?, sort=?, published=?,
+             seo_title=?, seo_description=?
            WHERE slug=?`
         )
           .bind(...Object.values(vals), originalSlug)
           .run();
       } else {
         await env.DB.prepare(
-          `INSERT INTO services (slug,group_key,icon,title,nav_title,short,tagline,intro,offer,when_list,docs,faq,related,sort,published)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+          `INSERT INTO services (slug,group_key,icon,title,nav_title,short,tagline,intro,offer,when_list,docs,faq,related,sort,published,seo_title,seo_description)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
         )
           .bind(...Object.values(vals))
           .run();
@@ -660,7 +721,8 @@ export async function handleAdmin(request, env, url, data) {
     const isNew = path === '/admin/articles/new';
     let a = {
       slug: '', title: '', excerpt: '', category: '', service_slug: '',
-      date: new Date().toISOString().slice(0, 10), body: '', published: 1
+      date: new Date().toISOString().slice(0, 10), body: '', published: 1,
+      seo_title: '', seo_description: '', cover: ''
     };
     if (!isNew) {
       const slug = url.searchParams.get('slug') || '';
@@ -674,8 +736,9 @@ export async function handleAdmin(request, env, url, data) {
     return page(
       isNew ? 'مقال جديد' : 'تعديل مقال',
       `<h1 class="page-title">${isNew ? 'كتابة مقال جديد' : 'تعديل: ' + esc(a.title)}</h1>
-       <form method="post" action="/admin/articles/save">
+       <form method="post" action="/admin/articles/save" enctype="multipart/form-data">
         <input type="hidden" name="original_slug" value="${esc(isNew ? '' : a.slug)}">
+        <input type="hidden" name="cover_current" value="${esc(a.cover || '')}">
 
         <div class="card">
           ${field('title', 'عنوان المقال', a.title)}
@@ -692,10 +755,35 @@ export async function handleAdmin(request, env, url, data) {
         </div>
 
         <div class="card">
+          <h2>صورة المقال</h2>
+          <p class="sub">تظهر في بطاقة المقال وأعلى صفحته، وعند مشاركة الرابط على واتساب وفيسبوك</p>
+          ${
+            a.cover
+              ? `<div class="cover-prev">
+                   <img src="${esc(a.cover)}" alt="">
+                   <label class="cover-del"><input type="checkbox" name="cover_remove" value="1"> حذف الصورة الحالية</label>
+                 </div>`
+              : '<p class="sub">لا توجد صورة حاليًا.</p>'
+          }
+          <div class="f">
+            <label for="f_cover_file">${a.cover ? 'استبدال الصورة' : 'رفع صورة'}
+              <span class="hint">JPG أو PNG أو WebP — الحد الأقصى 5 ميجابايت. المقاس المفضّل 1200×630.</span></label>
+            <input id="f_cover_file" type="file" name="cover_file" accept="image/jpeg,image/png,image/webp,image/gif">
+          </div>
+        </div>
+
+        <div class="card">
           <h2>نص المقال</h2>
           <p class="sub">اكتب كل فقرة بين وسمي &lt;p&gt; و &lt;/p&gt;، والعناوين بين &lt;h2&gt; و &lt;/h2&gt;.
              للقوائم استخدم &lt;ul&gt;&lt;li&gt;بند&lt;/li&gt;&lt;/ul&gt;. ولإبراز كلمة ضعها بين &lt;strong&gt; و &lt;/strong&gt;.</p>
           ${area('body', 'المحتوى', a.body, { rows: 22, ph: '<p>الفقرة الأولى...</p>' })}
+        </div>
+
+        <div class="card">
+          <h2>SEO — الظهور في جوجل</h2>
+          <p class="sub">اتركهما فارغين لاستخدام عنوان المقال ومقدمته</p>
+          ${field('seo_title', 'عنوان المقال في جوجل', a.seo_title || '', { hint: 'الأفضل ألا يزيد عن 60 حرفًا' })}
+          ${area('seo_description', 'الوصف في نتائج البحث', a.seo_description || '', { rows: 3, hint: 'الأفضل ألا يزيد عن 160 حرفًا' })}
         </div>
 
         ${saveBar(`<a class="btn btn--o" href="/admin/articles">رجوع بدون حفظ</a>`)}
@@ -710,6 +798,17 @@ export async function handleAdmin(request, env, url, data) {
     const slug = slugify(str(fd, 'slug') || str(fd, 'title'));
     if (!slug) return page('خطأ', errMsg('العنوان مطلوب.'), '/admin/articles');
 
+    /* الصورة: رفع جديدة أو حذف الحالية أو الإبقاء عليها */
+    let cover = str(fd, 'cover_current');
+    if (str(fd, 'cover_remove') === '1') cover = '';
+
+    const file = fd.get('cover_file');
+    if (file && typeof file === 'object' && file.size > 0) {
+      const up = await storeImage(env, file, 'articles');
+      if (up.error) return page('خطأ', errMsg(up.error), '/admin/articles');
+      cover = up.url;
+    }
+
     const vals = {
       slug,
       title: str(fd, 'title'),
@@ -718,21 +817,25 @@ export async function handleAdmin(request, env, url, data) {
       service_slug: str(fd, 'service_slug'),
       date: str(fd, 'date'),
       body: String(fd.get('body') ?? ''),
-      published: str(fd, 'published') === '1' ? 1 : 0
+      published: str(fd, 'published') === '1' ? 1 : 0,
+      seo_title: str(fd, 'seo_title'),
+      seo_description: str(fd, 'seo_description'),
+      cover
     };
 
     try {
       if (originalSlug) {
         await env.DB.prepare(
-          `UPDATE articles SET slug=?, title=?, excerpt=?, category=?, service_slug=?, date=?, body=?, published=?
+          `UPDATE articles SET slug=?, title=?, excerpt=?, category=?, service_slug=?, date=?, body=?, published=?,
+             seo_title=?, seo_description=?, cover=?
            WHERE slug=?`
         )
           .bind(...Object.values(vals), originalSlug)
           .run();
       } else {
         await env.DB.prepare(
-          `INSERT INTO articles (slug,title,excerpt,category,service_slug,date,body,published)
-           VALUES (?,?,?,?,?,?,?,?)`
+          `INSERT INTO articles (slug,title,excerpt,category,service_slug,date,body,published,seo_title,seo_description,cover)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?)`
         )
           .bind(...Object.values(vals))
           .run();
@@ -743,6 +846,101 @@ export async function handleAdmin(request, env, url, data) {
 
     await bumpRev(env);
     return redirect('/admin/articles?ok=' + encodeURIComponent('تم حفظ المقال.'));
+  }
+
+  /* ================= التتبع والإعلانات ================= */
+  if (path === '/admin/tracking') {
+    if (method === 'POST') {
+      const fd = await request.formData();
+      for (const k of ['gtm_id', 'ga4_id', 'ads_id']) await setSetting(env, k, str(fd, k));
+      await setSetting(env, 'head_code', String(fd.get('head_code') ?? '').trim());
+      await setSetting(env, 'body_code', String(fd.get('body_code') ?? '').trim());
+      await bumpRev(env);
+      return redirect('/admin/tracking?ok=' + encodeURIComponent('تم حفظ أكواد التتبع. تظهر على الموقع فورًا.'));
+    }
+    const s = data.site;
+    return page(
+      'التتبع والإعلانات',
+      `<h1 class="page-title">التتبع والإعلانات</h1>
+       <p class="page-sub">أكواد قياس الزيارات وحملات جوجل. اكتب المعرّف فقط — الكود الكامل يُركَّب تلقائيًا في كل صفحات الموقع.</p>
+
+       <div class="msg msg--ok" style="background:#eff6ff;color:#1e40af">
+         ℹ️ بعد الحفظ، الأزرار بتبعت إشارات جاهزة لجوجل عند كل <b>اتصال</b> و<b>ضغطة واتساب</b> و<b>إرسال نموذج</b>،
+         فتقدر تقيس مصدر كل عميل من غير أي شغل إضافي.
+       </div>
+
+       <form method="post">
+        <div class="card">
+          <h2>Google Tag Manager</h2>
+          <p class="sub">الأسهل والأشمل — يكفي وحده لإدارة كل الأكواد الأخرى من داخل حسابك على Tag Manager</p>
+          ${field('gtm_id', 'معرّف الحاوية', s.gtm_id || '', { dir: 'ltr', ph: 'GTM-XXXXXXX', hint: 'تلاقيه أعلى صفحة الحاوية في Tag Manager' })}
+        </div>
+
+        <div class="card">
+          <h2>Google Analytics 4</h2>
+          <p class="sub">لو مش مستخدم Tag Manager، حط معرّف التحليلات هنا</p>
+          ${field('ga4_id', 'معرّف القياس', s.ga4_id || '', { dir: 'ltr', ph: 'G-XXXXXXXXXX' })}
+        </div>
+
+        <div class="card">
+          <h2>Google Ads</h2>
+          <p class="sub">معرّف تتبع التحويلات لحملات الإعلانات</p>
+          ${field('ads_id', 'معرّف التحويل', s.ads_id || '', { dir: 'ltr', ph: 'AW-XXXXXXXXX' })}
+        </div>
+
+        <div class="card">
+          <h2>أكواد إضافية</h2>
+          <p class="sub">أي كود آخر (فيسبوك بكسل، تيك توك، سناب، أدوات توثيق الملكية...). يُوضع كما هو بدون تعديل.</p>
+          ${area('head_code', 'كود داخل &lt;head&gt;', s.head_code || '', { rows: 8, ph: '<!-- الصق الكود هنا -->', hint: 'لأكواد التتبع وتوثيق ملكية الموقع' })}
+          ${area('body_code', 'كود قبل نهاية الصفحة', s.body_code || '', { rows: 6, ph: '<!-- الصق الكود هنا -->', hint: 'لأكواد المحادثة المباشرة وما شابهها' })}
+          <div class="msg msg--err" style="margin:0">
+            ⚠️ الصق أكواد من مصادر تثق فيها فقط. الكود هنا يعمل على كل صفحات الموقع.
+          </div>
+        </div>
+        ${saveBar()}
+       </form>`,
+      '/admin/tracking'
+    );
+  }
+
+  /* ================= عناوين SEO ================= */
+  if (path === '/admin/seo') {
+    const KEYS = [
+      ['home', 'الصفحة الرئيسية', '/'],
+      ['about', 'عن المكتب', '/about'],
+      ['services', 'مجالات العمل', '/services'],
+      ['articles', 'المقالات', '/articles'],
+      ['contact', 'تواصل معنا', '/contact']
+    ];
+
+    if (method === 'POST') {
+      const fd = await request.formData();
+      const out = {};
+      for (const [k] of KEYS) out[k] = { t: str(fd, `${k}_t`), d: str(fd, `${k}_d`) };
+      await setBlock(env, 'seo_pages', out);
+      await bumpRev(env);
+      return redirect('/admin/seo?ok=' + encodeURIComponent('تم حفظ عناوين SEO.'));
+    }
+
+    const cur = data.blocks.seo_pages || {};
+    const cards = KEYS.map(([k, label, href]) => {
+      const v = cur[k] || {};
+      return `<div class="card">
+        <h2>${esc(label)}</h2>
+        <p class="sub">الرابط: <span dir="ltr">${esc(href)}</span> — اتركه فارغًا لاستخدام العنوان التلقائي</p>
+        ${field(`${k}_t`, 'عنوان الصفحة في جوجل', v.t || '', { hint: 'الأفضل ألا يزيد عن 60 حرفًا' })}
+        ${area(`${k}_d`, 'الوصف في نتائج البحث', v.d || '', { rows: 3, hint: 'الأفضل ألا يزيد عن 160 حرفًا' })}
+      </div>`;
+    }).join('');
+
+    return page(
+      'عناوين SEO',
+      `<h1 class="page-title">عناوين SEO للصفحات</h1>
+       <p class="page-sub">العنوان والوصف اللي بيظهروا لصفحتك في نتائج بحث جوجل.
+         صفحات <b>مجالات العمل</b> و<b>المقالات</b> لكل واحدة منها حقول SEO خاصة داخل صفحة تعديلها.</p>
+       <form method="post">${cards}${saveBar()}</form>`,
+      '/admin/seo'
+    );
   }
 
   /* ================= كلمة المرور ================= */

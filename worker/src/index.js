@@ -62,6 +62,20 @@ export default {
       }
     }
 
+    /* ---------- الصور المرفوعة من لوحة التحكم (R2) ---------- */
+    if (pathname.startsWith('/media/')) {
+      const key = pathname.slice('/media/'.length);
+      if (!key || !env.MEDIA) return new Response('Not found', { status: 404 });
+      const obj = await env.MEDIA.get(key);
+      if (!obj) return new Response('Not found', { status: 404 });
+      const headers = new Headers();
+      obj.writeHttpMetadata(headers);
+      headers.set('etag', obj.httpEtag);
+      headers.set('cache-control', 'public, max-age=31536000, immutable');
+      for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
+      return new Response(obj.body, { headers });
+    }
+
     /* ---------- robots / sitemap ---------- */
     if (pathname === '/robots.txt') {
       return new Response(`User-agent: *\nAllow: /\nDisallow: /admin\n\nSitemap: ${url.origin}/sitemap.xml\n`, {

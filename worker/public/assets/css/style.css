@@ -1453,3 +1453,75 @@ svg{ width:1em; height:1em; }
   .jump a{ padding:.45rem .9rem; font-size:.82rem; }
   .hero__cta .btn{ flex:1 1 100%; }
 }
+
+/* ==========================================================
+   =========  الفروع + صور المقالات (إضافات لوحة التحكم)  ====
+   ========================================================== */
+
+/* ---------- بطاقات الفروع في صفحة التواصل ---------- */
+.branches{ display:grid; gap:1.4rem; margin-top:1.6rem; }
+.branches--two{ grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); }
+
+.branch{
+  display:flex; flex-direction:column;
+  padding:1.6rem;
+  background:linear-gradient(165deg,var(--surface),var(--bg-2));
+  border:1px solid var(--line); border-radius:var(--r-lg);
+  box-shadow:var(--shadow);
+}
+.branch h3{
+  display:flex; align-items:center; gap:.6rem;
+  font-size:1.15rem; margin-bottom:1.1rem; color:var(--gold-lite);
+}
+.branch h3 svg{ width:1.1em; height:1.1em; color:var(--gold); flex:none; }
+
+.branch__list{ display:grid; gap:.75rem; margin-bottom:1.2rem; }
+.branch__list li{
+  display:flex; align-items:flex-start; gap:.65rem;
+  font-size:.94rem; color:var(--muted);
+}
+.branch__list svg{ width:1.1em; height:1.1em; flex:none; margin-top:.35em; color:var(--gold); }
+.branch__list a{ color:var(--text); }
+.branch__list a:hover{ color:var(--gold); }
+
+.branch__map{
+  position:relative; margin-bottom:1rem;
+  border:1px solid var(--line-soft); border-radius:var(--r);
+  overflow:hidden;
+}
+.branch__map iframe{
+  display:block; width:100%; height:260px; border:0;
+  filter:grayscale(.55) invert(.92) hue-rotate(180deg) contrast(.9);
+}
+.branch .btn{ margin-top:auto; }
+
+/* ---------- صورة المقال ---------- */
+.acard--img{ padding-top:0; overflow:hidden; }
+.acard__img{
+  display:block; margin:0 -1.7rem 1.2rem;
+  aspect-ratio:16/9; overflow:hidden;
+  background:var(--bg-2);
+}
+.acard__img img{
+  width:100%; height:100%; object-fit:cover;
+  transition:transform .6s var(--ease);
+}
+.acard--img:hover .acard__img img{ transform:scale(1.05); }
+.acard--img .acard__cat{ margin-inline-start:0; }
+
+.post__cover{
+  margin:0 0 2rem;
+  border:1px solid var(--line); border-radius:var(--r-lg);
+  overflow:hidden;
+  box-shadow:var(--shadow);
+}
+.post__cover img{
+  width:100%; height:auto; display:block;
+  aspect-ratio:16/9; object-fit:cover;
+}
+
+@media (max-width:760px){
+  .branches--two{ grid-template-columns:1fr; }
+  .branch__map iframe{ height:220px; }
+  .acard__img{ margin-inline:-1.7rem; }
+}

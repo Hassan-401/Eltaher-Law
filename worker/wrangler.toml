@@ -21,5 +21,10 @@ binding = "DB"
 database_name = "eltaher-law"
 database_id = "7ad8d002-457e-4f2f-a73e-77db3e87a5b6"
 
+# مخزن صور المقالات
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "eltaher-law-media"
+
 [observability]
 enabled = true

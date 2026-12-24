@@ -9,6 +9,51 @@ import {
 
 const ORDINALS = ['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة', 'السادسة'];
 
+/* عنوان ووصف SEO لكل صفحة — ما يُكتب في لوحة التحكم يسبق الافتراضي */
+function seo(data, key, fallbackTitle, fallbackDesc) {
+  const p = (data.blocks.seo_pages || {})[key] || {};
+  return { title: p.t || fallbackTitle, description: p.d || fallbackDesc };
+}
+
+/* بطاقة فرع (تُستخدم للفرع الرئيسي والثاني) */
+function branchCard(site, b, delay) {
+  return `
+  <div class="branch reveal"${delay ? ` data-delay="${delay}"` : ''}>
+    <h3>${icons.pin} ${esc(b.name)}</h3>
+    <ul class="branch__list">
+      <li>${icons.pin}<span>${esc(b.address)}</span></li>
+      ${b.phone ? `<li>${icons.phone}<a href="tel:${esc(b.phone)}" dir="ltr">${esc(b.phone)}</a></li>` : ''}
+      ${b.hours ? `<li>${icons.clock}<span>${esc(b.hours)}</span></li>` : ''}
+    </ul>
+    ${b.mapEmbed ? `<div class="branch__map"><iframe title="خريطة ${esc(b.name)}" src="${esc(b.mapEmbed)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe></div>` : ''}
+    ${b.mapUrl ? `<a href="${esc(b.mapUrl)}" target="_blank" rel="noopener" class="btn btn--gold btn--block">${icons.pin} افتح على خرائط جوجل</a>` : ''}
+  </div>`;
+}
+
+const branches = (site) => {
+  const list = [
+    {
+      name: 'المقر الرئيسي',
+      address: site.address,
+      phone: site.phone1,
+      hours: site.hours,
+      mapUrl: site.mapUrl,
+      mapEmbed: site.mapEmbed
+    }
+  ];
+  if (site.branch2_enabled === '1' && (site.branch2_address || site.branch2_map_embed)) {
+    list.push({
+      name: site.branch2_name || 'الفرع الثاني',
+      address: site.branch2_address,
+      phone: site.branch2_phone,
+      hours: site.branch2_hours,
+      mapUrl: site.branch2_map_url,
+      mapEmbed: site.branch2_map_embed
+    });
+  }
+  return list;
+};
+
 function orgJsonLd(site) {
   return JSON.stringify({
     '@context': 'https://schema.org',
@@ -200,9 +245,10 @@ ${ctaBand(data)}
 ${quickContact(data)}
 `;
 
+  const m = seo(data, 'home', `${site.fullName} | ${site.addressCity}`, site.metaDescription);
   return layout(data, {
-    title: `${site.fullName} | ${site.addressCity}`,
-    description: site.metaDescription,
+    title: m.title,
+    description: m.description,
     active: 'home',
     content,
     jsonLd: orgJsonLd(site)
@@ -282,9 +328,10 @@ ${ctaBand(data)}
 ${quickContact(data)}
 `;
 
+  const m = seo(data, 'about', `عن المكتب | ${site.fullName}`, `تعرّف على ${site.fullName} — ${site.experience} عامًا من الخبرة في جميع التخصصات القانونية، ومبادئ العمل وآليته داخل المكتب.`);
   return layout(data, {
-    title: `عن المكتب | ${site.fullName}`,
-    description: `تعرّف على ${site.fullName} — ${site.experience} عامًا من الخبرة في جميع التخصصات القانونية، ومبادئ العمل وآليته داخل المكتب.`,
+    title: m.title,
+    description: m.description,
     active: 'about',
     content
   });
@@ -342,9 +389,10 @@ ${ctaBand(data)}
 ${quickContact(data)}
 `;
 
+  const m = seo(data, 'services', `مجالات العمل | ${site.fullName}`, `مجالات عمل ${site.fullName}: ${services.slice(0, 8).map((s) => s.nav_title).join('، ')} وغيرها.`);
   return layout(data, {
-    title: `مجالات العمل | ${site.fullName}`,
-    description: `مجالات عمل ${site.fullName}: ${services.slice(0, 8).map((s) => s.nav_title).join('، ')} وغيرها.`,
+    title: m.title,
+    description: m.description,
     active: 'services',
     content
   });
@@ -472,8 +520,8 @@ ${ctaBand(data, {
 `;
 
   return layout(data, {
-    title: `${s.title} | ${site.fullName}`,
-    description: s.short,
+    title: s.seo_title || `${s.title} | ${site.fullName}`,
+    description: s.seo_description || s.short,
     active: 'services',
     content,
     jsonLd
@@ -515,9 +563,10 @@ ${ctaBand(data, {
 })}
 `;
 
+  const m = seo(data, 'articles', `المقالات القانونية | ${site.fullName}`, 'مقالات وشروحات قانونية مبسطة في الجنائي والأسرة والعقاري والضرائب والعمالي.');
   return layout(data, {
-    title: `المقالات القانونية | ${site.fullName}`,
-    description: 'مقالات وشروحات قانونية مبسطة في الجنائي والأسرة والعقاري والضرائب والعمالي.',
+    title: m.title,
+    description: m.description,
     active: 'articles',
     content
   });
@@ -557,6 +606,8 @@ ${pageHero({
         <span>${icons.clock} قراءة ${minutesLabel(readTime(a.body))}</span>
         <span>${icons.tag} ${esc(a.category)}</span>
       </div>
+
+      ${a.cover ? `<figure class="post__cover reveal"><img src="${esc(a.cover)}" alt="${esc(a.title)}" /></figure>` : ''}
 
       <article class="post prose reveal">
         <p class="lead">${esc(a.excerpt)}</p>
@@ -602,8 +653,9 @@ ${ctaBand(data)}
 `;
 
   return layout(data, {
-    title: `${a.title} | ${site.fullName}`,
-    description: a.excerpt,
+    title: a.seo_title || `${a.title} | ${site.fullName}`,
+    description: a.seo_description || a.excerpt,
+    ogImage: a.cover || '/assets/img/hero.webp',
     active: 'articles',
     content,
     jsonLd
@@ -616,6 +668,7 @@ ${ctaBand(data)}
 export function contactPage(data) {
   const { site, services } = data;
   const opts = services.map((s) => `<option>${esc(s.nav_title)}</option>`).join('');
+  const list = branches(site);
 
   const content = `
 ${pageHero({
@@ -690,20 +743,17 @@ ${pageHero({
       </form>
     </div>
 
-    <div class="map reveal">
-      <iframe title="موقع ${esc(site.fullName)} على الخريطة" src="${esc(site.mapEmbed)}"
-        loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
-      <a href="${esc(site.mapUrl)}" target="_blank" rel="noopener" class="btn btn--gold map__btn">
-        ${icons.pin} افتح الموقع على خرائط جوجل
-      </a>
+    <div class="branches${list.length > 1 ? ' branches--two' : ''}">
+      ${list.map((b, i) => branchCard(site, b, i)).join('')}
     </div>
   </div>
 </section>
 `;
 
+  const m = seo(data, 'contact', `تواصل معنا | ${site.fullName}`, `تواصل مع ${site.fullName}: ${site.phone1} — ${site.address} — ${site.hours}`);
   return layout(data, {
-    title: `تواصل معنا | ${site.fullName}`,
-    description: `تواصل مع ${site.fullName}: ${site.phone1} — ${site.address} — ${site.hours}`,
+    title: m.title,
+    description: m.description,
     active: 'contact',
     content,
     jsonLd: orgJsonLd(site)
