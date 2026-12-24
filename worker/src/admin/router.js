@@ -85,6 +85,21 @@ async function storeImage(env, file, folder) {
   return { url: '/media/' + key };
 }
 
+/* بطاقة صورة داخل مكتبة الإدراج */
+function mediaThumb(key, filename = '') {
+  const url = '/media/' + key;
+  return `<div class="mcard mcard--pick" data-url="${esc(url)}" data-key="${esc(key)}">
+    <img src="${esc(url)}" alt="" loading="lazy">
+    <div class="mcard__b">
+      <small>${esc(filename || key.split('/').pop())}</small>
+      <div class="mcard__acts">
+        <button type="button" class="btn btn--g js-insert">إدراج هنا</button>
+        <button type="button" class="btn btn--d js-delimg">حذف</button>
+      </div>
+    </div>
+  </div>`;
+}
+
 const slugify = (s) =>
   String(s).trim().toLowerCase().replace(/[^a-z0-9\u0600-\u06FF-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
 
@@ -733,6 +748,12 @@ export async function handleAdmin(request, env, url, data) {
 
     const cats = [...new Set(data.articles.map((x) => x.category).filter(Boolean))];
 
+    /* مكتبة الصور المتاحة للإدراج */
+    const lib = await env.DB.prepare('SELECT key, filename FROM media ORDER BY created_at DESC LIMIT 60').all();
+    const mediaCards = lib.results.length
+      ? lib.results.map((m) => mediaThumb(m.key, m.filename)).join('')
+      : '<p class="sub" id="mediaEmpty">لا توجد صور بعد — ارفع صورة من الأعلى.</p>';
+
     return page(
       isNew ? 'مقال جديد' : 'تعديل مقال',
       `<h1 class="page-title">${isNew ? 'كتابة مقال جديد' : 'تعديل: ' + esc(a.title)}</h1>
@@ -773,10 +794,44 @@ export async function handleAdmin(request, env, url, data) {
         </div>
 
         <div class="card">
+          <h2>صور داخل المقال</h2>
+          <p class="sub">ارفع الصورة، حدّد مكانها بالضغط في النص حيث تريدها، ثم اضغط «إدراج هنا».</p>
+
+          <div class="f">
+            <label for="f_inline_up">رفع صور جديدة
+              <span class="hint">يمكنك اختيار أكثر من صورة مرة واحدة — JPG أو PNG أو WebP حتى 5 ميجابايت للصورة</span></label>
+            <input id="f_inline_up" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple>
+            <div id="upStatus" class="upstatus"></div>
+          </div>
+
+          <div class="f">
+            <label for="f_imgsize">حجم الصورة عند الإدراج</label>
+            <select id="f_imgsize">
+              <option value="">عرض كامل</option>
+              <option value=" post-img--md">متوسط (وسط الصفحة)</option>
+            </select>
+          </div>
+
+          <div id="mediaGrid" class="mgrid mgrid--sm">${mediaCards}</div>
+        </div>
+
+        <div class="card">
           <h2>نص المقال</h2>
-          <p class="sub">اكتب كل فقرة بين وسمي &lt;p&gt; و &lt;/p&gt;، والعناوين بين &lt;h2&gt; و &lt;/h2&gt;.
-             للقوائم استخدم &lt;ul&gt;&lt;li&gt;بند&lt;/li&gt;&lt;/ul&gt;. ولإبراز كلمة ضعها بين &lt;strong&gt; و &lt;/strong&gt;.</p>
+          <p class="sub">استخدم الأزرار بالأسفل بدل كتابة الأكواد — حدّد الكلام أولًا ثم اضغط الزر.</p>
+
+          <div class="tools">
+            <button type="button" class="tool" data-wrap="<p>|</p>">فقرة</button>
+            <button type="button" class="tool" data-wrap="<h2>|</h2>">عنوان</button>
+            <button type="button" class="tool" data-wrap="<h3>|</h3>">عنوان فرعي</button>
+            <button type="button" class="tool" data-wrap="<strong>|</strong>"><b>غامق</b></button>
+            <button type="button" class="tool" data-list="ul">قائمة نقطية</button>
+            <button type="button" class="tool" data-list="ol">قائمة مرقمة</button>
+            <button type="button" class="tool" data-link="1">رابط</button>
+            <button type="button" class="tool tool--prev" id="prevBtn">👁 معاينة</button>
+          </div>
+
           ${area('body', 'المحتوى', a.body, { rows: 22, ph: '<p>الفقرة الأولى...</p>' })}
+          <div id="prevBox" class="prevbox" hidden></div>
         </div>
 
         <div class="card">
@@ -846,6 +901,92 @@ export async function handleAdmin(request, env, url, data) {
 
     await bumpRev(env);
     return redirect('/admin/articles?ok=' + encodeURIComponent('تم حفظ المقال.'));
+  }
+
+  /* ================= مكتبة الصور ================= */
+
+  /* رفع صور (استجابة JSON — يُستدعى من صفحة تعديل المقال) */
+  if (path === '/admin/media/upload' && method === 'POST') {
+    const fd = await request.formData();
+    const files = fd.getAll('files').filter((f) => f && typeof f === 'object' && f.size > 0);
+    const items = [];
+    for (const f of files) {
+      const r = await storeImage(env, f, 'articles');
+      items.push(r.error ? { error: r.error, name: String(f.name || '') } : { url: r.url, key: r.url.replace('/media/', ''), name: String(f.name || '') });
+    }
+    return new Response(JSON.stringify({ items }), {
+      headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }
+    });
+  }
+
+  /* حذف صورة */
+  if (path === '/admin/media/delete' && method === 'POST') {
+    const fd = await request.formData();
+    const key = str(fd, 'key');
+    const asJson = str(fd, 'json') === '1';
+
+    if (key && env.MEDIA) {
+      const url = '/media/' + key;
+      await env.MEDIA.delete(key);
+      await env.DB.prepare('DELETE FROM media WHERE key = ?').bind(key).run();
+      /* أي مقال كان يستخدمها كغلاف يفقد الغلاف بدل أن تبقى صورة مكسورة */
+      await env.DB.prepare("UPDATE articles SET cover = '' WHERE cover = ?").bind(url).run();
+      await bumpRev(env);
+    }
+
+    if (asJson) {
+      return new Response(JSON.stringify({ ok: true }), {
+        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }
+      });
+    }
+    return redirect('/admin/media?ok=' + encodeURIComponent('تم حذف الصورة.'));
+  }
+
+  if (path === '/admin/media') {
+    const [mediaRes, artRes] = await env.DB.batch([
+      env.DB.prepare('SELECT * FROM media ORDER BY created_at DESC'),
+      env.DB.prepare('SELECT slug, title, body, cover FROM articles')
+    ]);
+
+    const usage = (url) => {
+      const used = artRes.results.filter((a) => a.cover === url || String(a.body).includes(url));
+      return used.map((a) => a.title);
+    };
+
+    const cards = mediaRes.results.length
+      ? mediaRes.results
+          .map((m) => {
+            const url = '/media/' + m.key;
+            const used = usage(url);
+            return `<div class="mcard">
+              <img src="${esc(url)}" alt="" loading="lazy">
+              <div class="mcard__b">
+                <b>${esc(m.filename || m.key)}</b>
+                <small>${(m.size / 1024).toFixed(0)} ك.ب</small>
+                ${
+                  used.length
+                    ? `<span class="mused">مستخدمة في: ${used.map((t) => esc(t)).join('، ')}</span>`
+                    : `<span class="munused">غير مستخدمة</span>`
+                }
+                <form method="post" action="/admin/media/delete"
+                      data-confirm="${used.length ? 'هذه الصورة مستخدمة في مقال منشور. حذفها سيجعلها تختفي من المقال. متأكد؟' : 'حذف الصورة نهائيًا؟'}">
+                  <input type="hidden" name="key" value="${esc(m.key)}">
+                  <button class="btn btn--d" type="submit">حذف</button>
+                </form>
+              </div>
+            </div>`;
+          })
+          .join('')
+      : '<p class="sub">لا توجد صور مرفوعة بعد. ارفع الصور من داخل صفحة تعديل أي مقال.</p>';
+
+    return page(
+      'مكتبة الصور',
+      `<h1 class="page-title">مكتبة الصور</h1>
+       <p class="page-sub">كل الصور المرفوعة. الصور تُرفع وتُدرَج من داخل صفحة تعديل المقال —
+         هذه الصفحة للمراجعة والحذف.</p>
+       <div class="mgrid">${cards}</div>`,
+      '/admin/media'
+    );
   }
 
   /* ================= التتبع والإعلانات ================= */

@@ -1525,3 +1525,26 @@ svg{ width:1em; height:1em; }
   .branch__map iframe{ height:220px; }
   .acard__img{ margin-inline:-1.7rem; }
 }
+
+/* ---------- صور داخل نص المقال ---------- */
+.prose .post-img{
+  margin:2rem 0;
+  border:1px solid var(--line);
+  border-radius:var(--r);
+  overflow:hidden;
+  background:var(--bg-2);
+  box-shadow:var(--shadow);
+}
+.prose .post-img img{
+  width:100%; height:auto; display:block;
+}
+.prose .post-img--md{
+  max-width:min(100%, 520px);
+  margin-inline:auto;
+}
+.prose .post-img figcaption{
+  padding:.7rem 1rem;
+  font-size:.86rem; color:var(--muted-2); text-align:center;
+  border-top:1px solid var(--line-soft);
+  background:rgba(255,255,255,.02);
+}

@@ -150,6 +150,48 @@ h1,h2,h3{font-family:'Cairo',sans-serif;margin:0;line-height:1.4}
   font-size:.88rem;color:#b91c1c;cursor:pointer}
 .cover-del input{width:auto;margin:0}
 
+/* مكتبة الصور */
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:1rem}
+.mgrid--sm{grid-template-columns:repeat(auto-fill,minmax(170px,1fr));max-height:430px;overflow-y:auto;
+  padding:.6rem;border:1px dashed #d1d5db;border-radius:8px;background:#fafafa}
+.mcard{background:#fff;border:1px solid var(--line);border-radius:9px;overflow:hidden;display:flex;flex-direction:column}
+.mcard img{width:100%;aspect-ratio:16/10;object-fit:cover;display:block;background:#f3f4f6}
+.mcard__b{padding:.6rem;display:flex;flex-direction:column;gap:.4rem;flex:1}
+.mcard__b b{font-size:.84rem;word-break:break-all}
+.mcard__b small{font-size:.76rem;color:var(--mut);word-break:break-all}
+.mcard__acts{display:flex;gap:.35rem;margin-top:auto}
+.mcard__acts .btn{flex:1;padding:.4rem .5rem;font-size:.8rem}
+.mcard form{margin-top:auto}
+.mcard form .btn{width:100%;padding:.4rem;font-size:.8rem}
+.mused{font-size:.75rem;color:#92400e;background:#fef3c7;padding:.2rem .5rem;border-radius:5px}
+.munused{font-size:.75rem;color:var(--mut)}
+
+.upstatus{margin-top:.5rem;font-size:.86rem;min-height:1.2em}
+.upstatus--ok{color:var(--ok)}
+.upstatus--err{color:var(--err)}
+.upstatus--warn{color:#92400e}
+.upstatus--busy{color:var(--mut)}
+
+/* أزرار تنسيق النص */
+.tools{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.6rem}
+.tool{padding:.45rem .85rem;border:1px solid #d1d5db;background:#fff;border-radius:7px;cursor:pointer;
+  font-family:'Cairo',sans-serif;font-weight:600;font-size:.83rem;color:#374151}
+.tool:hover{background:#f3f4f6;border-color:var(--g)}
+.tool--prev.is-on{background:var(--ink);color:#fff;border-color:var(--ink)}
+
+/* المعاينة */
+.prevbox{margin-top:1rem;padding:1.3rem 1.5rem;border:1px solid var(--line);border-radius:9px;
+  background:#fff;line-height:1.95;max-height:520px;overflow-y:auto}
+.prevbox h2{font-size:1.2rem;margin:1.4rem 0 .6rem;color:#111}
+.prevbox h3{font-size:1.05rem;margin:1.1rem 0 .5rem;color:#374151}
+.prevbox p{margin:0 0 .9rem}
+.prevbox ul,.prevbox ol{margin:0 0 1rem;padding-inline-start:1.5rem}
+.prevbox li{margin-bottom:.4rem}
+.prevbox figure{margin:1.2rem 0}
+.prevbox img{max-width:100%;height:auto;border-radius:8px;display:block}
+.prevbox figure.post-img--md img{max-width:65%;margin-inline:auto}
+.prevbox figcaption{font-size:.85rem;color:var(--mut);text-align:center;margin-top:.4rem}
+
 /* الدخول */
 .auth{max-width:420px;margin:7vh auto;padding:0 1.2rem}
 .auth .card{padding:2rem}
@@ -173,6 +215,7 @@ const NAV = [
   ['/admin/services', '⚖️', 'مجالات العمل'],
   ['/admin/groups', '🗂️', 'المجموعات'],
   ['/admin/articles', '📰', 'المقالات'],
+  ['/admin/media', '🖼️', 'مكتبة الصور'],
   ['/admin/seo', '🔎', 'عناوين SEO'],
   ['/admin/tracking', '📊', 'التتبع والإعلانات'],
   ['/admin/password', '🔑', 'كلمة المرور']
@@ -242,6 +285,183 @@ document.addEventListener('submit', function (e) {
   var f = e.target;
   if (f.dataset.confirm && !confirm(f.dataset.confirm)) e.preventDefault();
 });
+
+/* ==========================================================
+   محرر المقال: أزرار التنسيق + إدراج الصور في مكان المؤشر
+   ========================================================== */
+(function () {
+  var ta = document.getElementById('f_body');
+  if (!ta) return;
+
+  /* آخر مكان وقف فيه المؤشر — يُحفظ لأن الضغط على زر يُفقد التركيز */
+  var pos = { s: ta.value.length, e: ta.value.length };
+  function remember() { pos = { s: ta.selectionStart, e: ta.selectionEnd }; }
+  ta.addEventListener('keyup', remember);
+  ta.addEventListener('mouseup', remember);
+  ta.addEventListener('blur', remember);
+
+  function replaceSel(text, caretBack) {
+    var s = pos.s, e = pos.e;
+    ta.value = ta.value.slice(0, s) + text + ta.value.slice(e);
+    var caret = s + text.length - (caretBack || 0);
+    ta.focus();
+    ta.setSelectionRange(caret, caret);
+    pos = { s: caret, e: caret };
+  }
+
+  var sel = function () { return ta.value.slice(pos.s, pos.e); };
+
+  /* أزرار التنسيق */
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('.tool');
+    if (!b) return;
+    e.preventDefault();
+
+    if (b.dataset.wrap) {
+      var parts = b.dataset.wrap.split('|');
+      var inner = sel();
+      replaceSel(parts[0] + inner + parts[1], inner ? 0 : parts[1].length);
+      return;
+    }
+
+    if (b.dataset.list) {
+      var tag = b.dataset.list;
+      var lines = (sel() || 'البند الأول').split('\\n').filter(function (l) { return l.trim(); });
+      var items = lines.map(function (l) { return '  <li>' + l.trim() + '</li>'; }).join('\\n');
+      replaceSel('<' + tag + '>\\n' + items + '\\n</' + tag + '>');
+      return;
+    }
+
+    if (b.dataset.link) {
+      var href = prompt('اكتب الرابط:', 'https://');
+      if (!href) return;
+      var txt = sel() || 'النص الظاهر';
+      replaceSel('<a href="' + href + '">' + txt + '</a>');
+      return;
+    }
+  });
+
+  /* المعاينة */
+  var prevBtn = document.getElementById('prevBtn');
+  var prevBox = document.getElementById('prevBox');
+  if (prevBtn && prevBox) {
+    prevBtn.addEventListener('click', function () {
+      var on = prevBox.hidden;
+      prevBox.hidden = !on;
+      prevBtn.classList.toggle('is-on', on);
+      if (on) prevBox.innerHTML = ta.value;
+    });
+  }
+
+  /* إدراج صورة في مكان المؤشر */
+  var sizeSel = document.getElementById('f_imgsize');
+  var titleEl = document.getElementById('f_title');
+
+  function insertImage(url) {
+    var size = sizeSel ? sizeSel.value : '';
+    var alt = (titleEl && titleEl.value ? titleEl.value : '').replace(/"/g, '');
+    var html = '\\n<figure class="post-img' + size + '">' +
+               '<img src="' + url + '" alt="' + alt + '" loading="lazy">' +
+               '</figure>\\n';
+    replaceSel(html);
+    if (prevBox && !prevBox.hidden) prevBox.innerHTML = ta.value;
+  }
+
+  /* حذف الصورة من النص أيضًا حتى لا تبقى صورة مكسورة */
+  function stripFromBody(url) {
+    var esc = url.replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&');
+    var fig = new RegExp('\\\\s*<figure[^>]*>\\\\s*<img[^>]*src="' + esc + '"[^>]*>\\\\s*(<figcaption>[\\\\s\\\\S]*?</figcaption>)?\\\\s*</figure>', 'g');
+    var before = ta.value;
+    ta.value = ta.value.replace(fig, '').replace(new RegExp('<img[^>]*src="' + esc + '"[^>]*>', 'g'), '');
+    return before !== ta.value;
+  }
+
+  var grid = document.getElementById('mediaGrid');
+
+  document.addEventListener('click', function (e) {
+    var ins = e.target.closest('.js-insert');
+    if (ins) {
+      e.preventDefault();
+      insertImage(ins.closest('.mcard').dataset.url);
+      return;
+    }
+
+    var del = e.target.closest('.js-delimg');
+    if (del) {
+      e.preventDefault();
+      var card = del.closest('.mcard');
+      var url = card.dataset.url, key = card.dataset.key;
+      var inBody = ta.value.indexOf(url) > -1;
+      var msg = inBody
+        ? 'هذه الصورة مُدرجة في نص المقال. سيتم حذفها من النص ومن المكتبة. متأكد؟'
+        : 'حذف الصورة نهائيًا من المكتبة؟';
+      if (!confirm(msg)) return;
+
+      var removed = stripFromBody(url);
+      var body = new FormData();
+      body.append('key', key);
+      body.append('json', '1');
+      fetch('/admin/media/delete', { method: 'POST', body: body, credentials: 'same-origin' })
+        .then(function () {
+          card.remove();
+          if (removed) {
+            setStatus('حُذفت الصورة ومن نص المقال — اضغط «حفظ التعديلات» لتثبيت التغيير.', 'warn');
+          } else {
+            setStatus('تم حذف الصورة.', 'ok');
+          }
+          if (prevBox && !prevBox.hidden) prevBox.innerHTML = ta.value;
+        })
+        .catch(function () { setStatus('تعذّر حذف الصورة.', 'err'); });
+    }
+  });
+
+  /* رفع الصور */
+  var up = document.getElementById('f_inline_up');
+  var statusEl = document.getElementById('upStatus');
+
+  function setStatus(msg, kind) {
+    if (!statusEl) return;
+    statusEl.textContent = msg;
+    statusEl.className = 'upstatus upstatus--' + (kind || 'ok');
+  }
+
+  if (up) {
+    up.addEventListener('change', function () {
+      if (!up.files || !up.files.length) return;
+      var body = new FormData();
+      for (var i = 0; i < up.files.length; i++) body.append('files', up.files[i]);
+      setStatus('جارٍ الرفع...', 'busy');
+
+      fetch('/admin/media/upload', { method: 'POST', body: body, credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          var okCount = 0, errs = [];
+          (d.items || []).forEach(function (it) {
+            if (it.error) { errs.push(it.name + ': ' + it.error); return; }
+            okCount++;
+            var empty = document.getElementById('mediaEmpty');
+            if (empty) empty.remove();
+            var div = document.createElement('div');
+            div.className = 'mcard mcard--pick';
+            div.dataset.url = it.url;
+            div.dataset.key = it.key;
+            div.innerHTML =
+              '<img src="' + it.url + '" alt="" loading="lazy">' +
+              '<div class="mcard__b"><small>' + (it.name || '') + '</small>' +
+              '<div class="mcard__acts">' +
+              '<button type="button" class="btn btn--g js-insert">إدراج هنا</button>' +
+              '<button type="button" class="btn btn--d js-delimg">حذف</button>' +
+              '</div></div>';
+            grid.insertBefore(div, grid.firstChild);
+          });
+          up.value = '';
+          if (errs.length) setStatus(errs.join(' | '), 'err');
+          else setStatus('تم رفع ' + okCount + ' صورة. اضغط في النص حيث تريدها ثم «إدراج هنا».', 'ok');
+        })
+        .catch(function () { setStatus('تعذّر الرفع. حاول مرة أخرى.', 'err'); });
+    });
+  }
+})();
 </script>
 </body>
 </html>`;
