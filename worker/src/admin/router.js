@@ -85,21 +85,6 @@ async function storeImage(env, file, folder) {
   return { url: '/media/' + key };
 }
 
-/* بطاقة صورة داخل مكتبة الإدراج */
-function mediaThumb(key, filename = '') {
-  const url = '/media/' + key;
-  return `<div class="mcard mcard--pick" data-url="${esc(url)}" data-key="${esc(key)}">
-    <img src="${esc(url)}" alt="" loading="lazy">
-    <div class="mcard__b">
-      <small>${esc(filename || key.split('/').pop())}</small>
-      <div class="mcard__acts">
-        <button type="button" class="btn btn--g js-insert">إدراج هنا</button>
-        <button type="button" class="btn btn--d js-delimg">حذف</button>
-      </div>
-    </div>
-  </div>`;
-}
-
 const slugify = (s) =>
   String(s).trim().toLowerCase().replace(/[^a-z0-9\u0600-\u06FF-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
 
@@ -748,11 +733,9 @@ export async function handleAdmin(request, env, url, data) {
 
     const cats = [...new Set(data.articles.map((x) => x.category).filter(Boolean))];
 
-    /* مكتبة الصور المتاحة للإدراج */
-    const lib = await env.DB.prepare('SELECT key, filename FROM media ORDER BY created_at DESC LIMIT 60').all();
-    const mediaCards = lib.results.length
-      ? lib.results.map((m) => mediaThumb(m.key, m.filename)).join('')
-      : '<p class="sub" id="mediaEmpty">لا توجد صور بعد — ارفع صورة من الأعلى.</p>';
+    /* مكتبة الصور المتاحة للاختيار داخل المحرر */
+    const lib = await env.DB.prepare('SELECT key, filename FROM media ORDER BY created_at DESC LIMIT 120').all();
+    const mediaJson = JSON.stringify(lib.results).replace(/</g, '\\u003c');
 
     return page(
       isNew ? 'مقال جديد' : 'تعديل مقال',
@@ -794,45 +777,33 @@ export async function handleAdmin(request, env, url, data) {
         </div>
 
         <div class="card">
-          <h2>صور داخل المقال</h2>
-          <p class="sub">ارفع الصورة، حدّد مكانها بالضغط في النص حيث تريدها، ثم اضغط «إدراج هنا».</p>
-
-          <div class="f">
-            <label for="f_inline_up">رفع صور جديدة
-              <span class="hint">يمكنك اختيار أكثر من صورة مرة واحدة — JPG أو PNG أو WebP حتى 5 ميجابايت للصورة</span></label>
-            <input id="f_inline_up" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple>
-            <div id="upStatus" class="upstatus"></div>
+          <div class="ed__head">
+            <div>
+              <h2>محتوى المقال</h2>
+              <p class="sub">كل فقرة أو عنوان أو صورة جزء مستقل. رتّبهم بالسهمين ▲▼،
+                 وأضف صورة في أي مكان بالضغط على <b>+</b> بين الأجزاء.</p>
+            </div>
+            <button type="button" class="tool" id="htmlToggle">⟨⟩ تحرير الكود</button>
           </div>
 
-          <div class="f">
-            <label for="f_imgsize">حجم الصورة عند الإدراج</label>
-            <select id="f_imgsize">
-              <option value="">عرض كامل</option>
-              <option value=" post-img--md">متوسط (وسط الصفحة)</option>
-            </select>
+          <div id="blockEditor" class="blocks" hidden></div>
+
+          <div id="addBar" class="addbar" hidden>
+            <span>أضف في النهاية:</span>
+            <button type="button" data-add="p">فقرة</button>
+            <button type="button" data-add="h2">عنوان</button>
+            <button type="button" data-add="h3">عنوان فرعي</button>
+            <button type="button" data-add="ul">قائمة</button>
+            <button type="button" data-add="img">صورة</button>
           </div>
 
-          <div id="mediaGrid" class="mgrid mgrid--sm">${mediaCards}</div>
+          <div id="htmlWrap">
+            ${area('body', 'كود المقال (HTML)', a.body, { rows: 20, ph: '<p>الفقرة الأولى...</p>' })}
+          </div>
         </div>
 
-        <div class="card">
-          <h2>نص المقال</h2>
-          <p class="sub">استخدم الأزرار بالأسفل بدل كتابة الأكواد — حدّد الكلام أولًا ثم اضغط الزر.</p>
-
-          <div class="tools">
-            <button type="button" class="tool" data-wrap="<p>|</p>">فقرة</button>
-            <button type="button" class="tool" data-wrap="<h2>|</h2>">عنوان</button>
-            <button type="button" class="tool" data-wrap="<h3>|</h3>">عنوان فرعي</button>
-            <button type="button" class="tool" data-wrap="<strong>|</strong>"><b>غامق</b></button>
-            <button type="button" class="tool" data-list="ul">قائمة نقطية</button>
-            <button type="button" class="tool" data-list="ol">قائمة مرقمة</button>
-            <button type="button" class="tool" data-link="1">رابط</button>
-            <button type="button" class="tool tool--prev" id="prevBtn">👁 معاينة</button>
-          </div>
-
-          ${area('body', 'المحتوى', a.body, { rows: 22, ph: '<p>الفقرة الأولى...</p>' })}
-          <div id="prevBox" class="prevbox" hidden></div>
-        </div>
+        <script type="application/json" id="mediaData">${mediaJson}</script>
+        <script src="/assets/js/admin-editor.js" defer></script>
 
         <div class="card">
           <h2>SEO — الظهور في جوجل</h2>
